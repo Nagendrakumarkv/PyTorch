@@ -1,51 +1,93 @@
 import torch
 import torch.nn as nn
 import torch.optim as optim
+import pandas as pd
 
-# Data
-x = torch.tensor([
-    [1000, 2],
-    [1500, 3],
-    [2000, 4],
-    [2500, 4]
-], dtype=torch.float32)
+# Load CSV
+data = pd.read_csv("data.csv")
 
-y = torch.tensor([
-    [50],
-    [75],
-    [100],
-    [120]
-], dtype=torch.float32)
+# Features & target
+X = data[['size', 'bedrooms']].values
+y = data[['price']].values
 
-# ✅ Normalize
-x = x / 1000.0
-y = y / 100.0
+# Convert to tensor
+X = torch.tensor(X, dtype=torch.float32)
+y = torch.tensor(y, dtype=torch.float32)
 
-# Model
-model = nn.Linear(2, 1)
+# -------------------------
+# ✅ Normalize (VERY IMPORTANT)
+# -------------------------
+X_mean = X.mean(dim=0)
+X_std = X.std(dim=0)
 
+y_mean = y.mean()
+y_std = y.std()
+
+X = (X - X_mean) / X_std
+y = (y - y_mean) / y_std
+
+# -------------------------
+# 🧠 Neural Network Model
+# -------------------------
+class HousePriceModel(nn.Module):
+    def __init__(self):
+        super().__init__()
+        self.model = nn.Sequential(
+            nn.Linear(2, 8),
+            nn.ReLU(),
+            nn.Linear(8, 4),
+            nn.ReLU(),
+            nn.Linear(4, 1)
+        )
+
+    def forward(self, x):
+        return self.model(x)
+
+model = HousePriceModel()
+
+# Loss & optimizer
 loss_fn = nn.MSELoss()
-optimizer = optim.SGD(model.parameters(), lr=0.01)
+optimizer = optim.Adam(model.parameters(), lr=0.01)
 
-# Training
-for epoch in range(2000):
-    y_pred = model(x)
+# -------------------------
+# 🚀 Training
+# -------------------------
+for epoch in range(1000):
+    y_pred = model(X)
     loss = loss_fn(y_pred, y)
-
-    if torch.isnan(loss):
-        print("NaN detected!")
-        break
 
     optimizer.zero_grad()
     loss.backward()
     optimizer.step()
 
-    if epoch % 200 == 0:
+    if epoch % 100 == 0:
         print(f"Epoch {epoch}, Loss: {loss.item()}")
 
-# Test
-test = torch.tensor([[1800, 3]], dtype=torch.float32)
-test = test / 1000.0  # normalize
+# -------------------------
+# 💾 Save Model
+# -------------------------
+torch.save({
+    'model_state': model.state_dict(),
+    'X_mean': X_mean,
+    'X_std': X_std,
+    'y_mean': y_mean,
+    'y_std': y_std
+}, "house_model.pth")
 
-pred = model(test) * 100.0  # denormalize
+print("Model saved successfully!")
+
+# -------------------------
+# 🔮 Test Prediction
+# -------------------------
+test = torch.tensor([[2800, 4]], dtype=torch.float32)
+
+# Normalize input
+test = (test - X_mean) / X_std
+
+# Predict
+pred = model(test)
+
+# Denormalize output
+pred = pred * y_std + y_mean
+
 print("Predicted Price:", pred.item())
